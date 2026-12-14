@@ -1,4 +1,7 @@
-﻿namespace TinyObjectPool;
+﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace TinyObjectPool;
 
 /// <summary>
 /// With this wrapper, we can avoid:
@@ -30,13 +33,15 @@ public struct RentedObject<T> : IDisposable, IAsyncDisposable where T : class
     private bool _isDisposed;
 
     private T _value;
+    private readonly ILogger<RentedObject<T>> _logger;
 
     /// <summary>
     /// Internal constructor for the rented object
     /// </summary>
     /// <param name="pool">The parent pool to which this RentedObject belongs to</param>
     /// <param name="value">The actual value of the object</param>
-    internal RentedObject(ObjectPool<T> pool, T value)
+    /// <param name="logger">The logger for the rented object</param>
+    internal RentedObject(ObjectPool<T> pool, T value, ILogger<RentedObject<T>>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(pool);
         ArgumentNullException.ThrowIfNull(value);
@@ -45,6 +50,7 @@ public struct RentedObject<T> : IDisposable, IAsyncDisposable where T : class
         _isDisposed = false;
 
         _value = value;
+        _logger = logger ?? NullLogger<RentedObject<T>>.Instance;
     }
 
     /// <summary>
@@ -60,6 +66,8 @@ public struct RentedObject<T> : IDisposable, IAsyncDisposable where T : class
     public T Unwrap()
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+        _logger.LogDebug("Unwrapping the rented object of type '{Type}'", typeof(T).Name);
         return _value;
     }
 
@@ -113,7 +121,16 @@ public struct RentedObject<T> : IDisposable, IAsyncDisposable where T : class
 
         // The Return() method is foreign code to this class, so run it after the lock is released.
         // Deadlock risk as well since there's also a lock inside the Return() method.
-        TryTakePool()?.Return(valueCopy);
+
+        if (TryTakePool() is { } pool)
+        {
+            _logger.LogDebug("Rented object of type '{Type}' returned explicitly", typeof(T).Name);
+            pool.Return(valueCopy);
+        }
+        else
+        {
+            _logger.LogDebug("Dispose() called again on an already-returned rented object of type '{Type}'", typeof(T).Name);
+        }
     }
 
     /// <summary>
@@ -132,7 +149,16 @@ public struct RentedObject<T> : IDisposable, IAsyncDisposable where T : class
     {
         T valueCopy = _value;
 
-        TryTakePool()?.Return(valueCopy);
+        if (TryTakePool() is { } pool)
+        {
+            _logger.LogDebug("Rented object of type '{Type}' returned explicitly", typeof(T).Name);
+            pool.Return(valueCopy);
+        }
+        else
+        {
+            _logger.LogDebug("Dispose() called again on an already-returned rented object of type '{Type}'", typeof(T).Name);
+        }
+
         return ValueTask.CompletedTask;
     }
 

@@ -30,6 +30,7 @@ public class ObjectPool<T> : IDisposable where T : class
     private readonly object _lock = new(); // Always private and dedicated
     private readonly SemaphoreSlim _semaphore; // Thread-agnostic (any thread can call Release method)
     private readonly ILogger<ObjectPool<T>> _logger;
+    private readonly ILogger<RentedObject<T>> _rentedObjectLogger;
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
@@ -66,7 +67,8 @@ public class ObjectPool<T> : IDisposable where T : class
         TimeProvider? timeProvider = null,
         Action<T>? reset = null,
         TimeSpan? defaultTimeout = null,
-        ILogger<ObjectPool<T>>? logger = null)
+        ILogger<ObjectPool<T>>? logger = null,
+        ILogger<RentedObject<T>>? rentedObjectLogger = null)
     {
         _factory = factory ?? throw new ArgumentNullException(nameof(factory));
         _maxSize = maxSize;
@@ -81,6 +83,7 @@ public class ObjectPool<T> : IDisposable where T : class
         // - A concrete, operational implementation of ILogger<T> that performs safe, empty no-ops when logging methods
         // are called.
         _logger = logger ?? NullLogger<ObjectPool<T>>.Instance;
+        _rentedObjectLogger = rentedObjectLogger ?? NullLogger<RentedObject<T>>.Instance;
 
         _logger.LogInformation(
             "ObjectPool of type '{Type}' created with MaxSize={MaxSize}, Eviction={EvictionEnabled}",
@@ -231,7 +234,7 @@ public class ObjectPool<T> : IDisposable where T : class
 
         _logger.LogInformation("Successfully rented an object of type '{Type}'", typeof(T).Name);
 
-        return new RentedObject<T>(this, item);
+        return new RentedObject<T>(this, item, _rentedObjectLogger);
     }
 
     /// <summary>
