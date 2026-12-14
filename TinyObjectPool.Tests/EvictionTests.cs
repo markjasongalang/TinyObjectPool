@@ -339,6 +339,7 @@ public sealed class EvictionTests
         using var pool = new ObjectPool<SampleClassWithReset>(
             factory: () => new SampleClassWithReset(),
             enableEviction: false,
+            timeProvider: fakeTime,
             maxSize: 10);
 
         async Task RentObjectAsync(string name, TimeSpan duration, TaskCompletionSource started)
