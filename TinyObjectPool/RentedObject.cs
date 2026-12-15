@@ -19,14 +19,20 @@ namespace TinyObjectPool;
 /// <para>
 /// If you implement the <see cref="IAsyncDisposable"/> interface but not the <see cref="IDisposable"/> interface,
 /// your app can potentially leak resources. If a class implements <see cref="IAsyncDisposable"/>, but not <see cref="IDisposable"/>,
-/// and a consumer only calls <see cref="Dispose"/>, your implementation wouuld never call <see cref="DisposeAsync"/>. This would
+/// and a consumer only calls <see cref="Dispose"/>, your implementation would never call <see cref="DisposeAsync"/>. This would
 /// result in a resource leak.
 /// </para>
 /// <para>
 /// Refer to <see href="https://learn.microsoft.com/en-us/dotnet/standard/garbage-collection/implementing-disposeasync"/>
 /// </para>
+/// <para>
+/// This is a <see langword="sealed"/> <see langword="class"/> rather than a <see langword="struct"/> so that all
+/// references share the same disposal state. A struct's value-copy semantics would let independent copies return the
+/// same pooled object to the pool more than once, and a <see langword="default"/> struct value would bypass field
+/// initializers and the constructor, leaving its state invalid.
+/// </para>
 /// </remarks>
-public struct RentedObject<T> : IDisposable, IAsyncDisposable where T : class
+public sealed class RentedObject<T> : IDisposable, IAsyncDisposable where T : class
 {
     private ObjectPool<T>? _pool;
     private readonly object _lock = new();
