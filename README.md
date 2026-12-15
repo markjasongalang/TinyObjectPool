@@ -14,9 +14,71 @@ by [@snoekiede](https://github.com/snoekiede).
 As of September 18, 2026, after reading [@snoekiede](https://github.com/snoekiede)'s implementation, I don't think there's resetting of objects when returned, so I referred to [Microsoft.Extensions.ObjectPool](https://github.com/dotnet/dotnet/tree/95017c711e6afc1085133d440e42b4bd78155701/src/aspnetcore/src/ObjectPool) instead.
 
 ## Features
-- Object Pool - Rent, Return, and Dispose behavior.
+
+- Object Pool - Rent, Return, and Dispose behavior
 - Parent Pool Tracking - Rented object tracks parent pool to avoid returning conflicts.
 - Eviction - Unused objects are automatically removed in the background based on their idle time.
+
+## Sample Usage
+
+> [!NOTE]
+> This is a sample usage of the object pool in a .NET console application. You can adapt it to your own application as needed.
+
+Create a singleton instance of `ObjectPool<T>` on the DI container, and inject it into your class. Then, you can rent and return expensive objects.
+
+```csharp
+// ...truncated for brevity
+
+// Object pool
+builder.Services.AddSingleton(sp => new ObjectPool<MyClassWithReset>(
+    factory: () => new MyClassWithReset(),
+    maxSize: 10,
+    enableEviction: true,
+    logger: sp.GetRequiredService<ILogger<ObjectPool<MyClassWithReset>>>(),
+    rentedObjectLogger: sp.GetRequiredService<ILogger<RentedObject<MyClassWithReset>>>()));
+
+builder.Services.AddHostedService<ConsoleHostedService>();
+
+using IHost host = builder.Build();
+await host.RunAsync();
+```
+
+On the `ConsoleHostedService.cs`, you can rent and return objects like this:
+
+```csharp
+// ...truncated for brevity
+private readonly ObjectPool<MyClassWithReset> _pool;
+
+public ConsoleHostedService(
+    ILogger<ConsoleHostedService> logger, 
+    IHostApplicationLifetime appLifetime,
+    ObjectPool<MyClassWithReset> pool) // Inject the object pool
+{
+    _logger = logger;
+    _appLifetime = appLifetime;
+    _pool = pool;
+}
+```
+
+Now, you can rent objects from the pool and explicitly return it when done.
+
+```csharp
+RentedObject<MyClassWithReset> obj1 = _pool.Rent();
+
+MyClassWithReset myClassWithReset = obj1.Unwrap(); // Access the underlying object
+
+obj1.Dispose();
+```
+
+Or with `using` statement to automatically return the object to the pool:
+
+```csharp
+using RentedObject<MyClassWithReset> obj1 = _pool.Rent();
+
+MyClassWithReset myClassWithReset = obj1.Unwrap();
+
+// obj1.Dispose() is automatically called at the end of the using block
+```
 
 ## Object Eviction Sample (Idle-Based)
 
